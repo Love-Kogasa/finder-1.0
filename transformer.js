@@ -12,6 +12,23 @@ class Transformer {
     this.tkz = new Tokenizer()
     this.tkz.train(dict)
   }
+  compareQuestion(arr, where) {
+    // 匹配内容相似度
+    var target = this.data[where].q.map(it => it[0])
+    return arr.filter(it => target.includes(it)).length
+  }
+  trainDataWithQuestion(word, question) {
+    var data = this.trainData(word)
+    var retv = {}
+    for(let key in data) {
+      let entry = data[key]
+      let similar = []
+      for(let index of entry.where)
+        similar.push(entry.width * this.compareQuestion(question, index))
+      retv[key] = similar.reduce((max, it) => it > max ? it : max, entry.width)
+    }
+    return retv
+  }
   evaluateSyntax(strorarr) {
     var parsed = this.tkz.parse(typeof strorarr === "string"? strorarr : strorarr.join(""), true)
     var syntax = parsed.map(it => it[1])
@@ -81,14 +98,18 @@ class Transformer {
   trainData(word, range) {
     // 获取词权重
     // return {word: 配重}
-    if(!this.trained.has(word)) return {[undefined]: 1}
-    var data = this.trained.get(word).where
-      .filter(index => range ? range.includes(index) : true)
+    if(!this.trained.has(word)) return {[undefined]: {width: 0, where: []}}
+    var where = this.trained.get(word).where
+    var data =  where.filter(index => range ? range.includes(index) : true)
       .map(index => this.data[index])
     var enumFirst = {}
     for(let {q, a} of data) {
       // 漏斗式判断对应关系
-      for(let word of a) enumFirst[word[0]] = (enumFirst[word[0]] || 0) + 1
+      for(let word of a) {
+        if(!enumFirst[word[0]])
+          enumFirst[word[0]] = {width: 0, where}
+        enumFirst[word[0]].width += 1
+      }
     }
     return enumFirst
   }

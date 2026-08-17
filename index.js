@@ -17,16 +17,17 @@ class Finder {
     this.gen.train(this.tran)
     return this
   }
-  ask(question, randWord = false) {
+  ask(question, randWord = false, debugs = {}) {
     if(!this.tkz) throw new Error("缺少参考数据")
     var words = this.tkz.parse(question)
+    debugs.onPrase && (debugs.onPrase(words))
     if(randWord) {
-      words = words.map(it => utils.rand(discrete(remove(this.tran.trainData(it)), this.discrete)))
+      words = words.map(it => utils.rand(discrete(remove(this.tran.trainDataWithQuestion(it, words)), this.discrete)))
     } else {
-      words = words.map(it => utils.sort(remove(this.tran.trainData(it)))[0])
+      words = words.map(it => utils.sort(remove(this.tran.trainDataWithQuestion(it, words)))[0])
     }
-    console.log(words)
-    return this.gen.make(words)
+    debugs.onThink && (debugs.onThink(words))
+    return this.gen.make(words.filter(it => it).filter((e, i, arr) => arr.indexOf(e) === i)) // filter过滤生词
     function remove(obj) {
       var ret = {...obj}
       for(let symbol of ["，", "。", "？", "！", ",", ".", "?", "!"])
@@ -42,5 +43,16 @@ class Finder {
     }
   }
 }
+
+/*
+var dict = require ("./data/chinese_dict.json")
+var data = require ("./data/train.json")
+
+var ai = new Finder(dict)
+ai.train(data)
+
+console.log(ai.ask("你和姐姐常联系吗"))
+// console.log(ai.gen.make(["我", "天", "去", "工作", "去"])) //训练数据没有单独的天这个词妈的
+*/
 
 module.exports = Finder

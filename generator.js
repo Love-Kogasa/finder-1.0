@@ -47,7 +47,7 @@ class Generator {
     }
   }
   // 遍历定位，结果一般固定
-  find(start, end, history = []) {
+  find(start, end, history = [], debug) {
     var words = utils.sort(this.trainedWord.get(start))
       .filter(it => !history.includes(it))
     var results = []
@@ -69,13 +69,13 @@ class Generator {
       return this.find(words[0], end, history)
     }
     if(results.length) {
-      return results.reduce((max, it) => it[1] > max[1] ? it: max)[0]
+      return results.reduce((max, it) => (it[1] || 0) > max[1] ? it: max)[0]
     } else return void 0
   }
   make(words) {
     var line = []
     for(let i = 0; i < words.length; i ++)
-      line = line.slice(0, -1).concat(this.find(words[i], words[i+1]))
+      line = line.slice(0, -1).concat(this.find(words[i], words[i+1], [], true))
     return line.join("")
   }
 }

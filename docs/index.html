@@ -21,6 +21,15 @@
         content: "AI: ";
         color: lightgreen;
       }
+      .message-thinking {
+        background-color: #FEE;
+        border-radius: 5px;
+        padding: 1em;
+      }
+      .message-thinking:before {
+        content: "Thinking: ";
+        color: #b19cd9;
+      }
       .message-human {
         background-color: #EFE;
         border-radius: 5px;
@@ -34,12 +43,12 @@
   </head>
   <body>
     <h2>在线尝试finder-1.0-alpha</h2>
-    <p>Finder 1.0 Alpha 0.00001B 小模型<s>实际上我觉得不能称之为ai模型</s>将在你的设备上运行<br>TODO:解决Ta常回复“我平常就别去公司吗？”的问题</p>
+    <p>Finder 1.0 Alpha 0.00001B 小模型<s>实际上我觉得不能称之为ai模型</s>将在你的设备上运行<br>TODO:解决Ta常回复“我平常就别去公司吗？”的问题 → 优化自然语言合成</p>
     <hr>
     <div class="chat-board" id="chats">
       <div class="message-ai">我是完全由JS编写的0依赖的finder 1.0 alpha模型，你不能问我问题，因为这样我可能会报错或瞎说。</div>
     </div>
-    <input type="text" placeholder="你有什么打算？(不支持英文)" style="width: 95%" id="input">
+    <input type="text" placeholder="你爱吃白饭吗 (不支持英文)" style="width: 95%" id="input">
     <button style="width: 100%" id="submit">发送</button>
     <hr>
     训练数据条目量 10K (0.01M)<br>

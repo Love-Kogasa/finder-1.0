@@ -40021,6 +40021,11 @@ submit.onclick = () => {
   messageUser.textContent = input.value
   chats.appendChild(messageUser)
   
+  var messageThinking = document.createElement("div")
+  messageThinking.className = "message-thinking"
+  messageThinking.innerHTML = "正在解码用户消息"
+  chats.appendChild(messageThinking)
+  
   var messageAi = document.createElement("div")
   messageAi.className = "message-ai"
   messageAi.textContent = "思考中。(同步思考 卡爆尼的手机)"
@@ -40028,7 +40033,14 @@ submit.onclick = () => {
   
   submit.setAttribute("disabled", 1)
   try {
-    messageAi.textContent = ai.ask(input.value)
+    messageAi.textContent = ai.ask(input.value, false, {
+      onParse(words) {
+        messageThinking.innerHTML += "<br>用户消息解码成功<br>正在尝试寻找回复关键词"
+      },
+      onThink(words) {
+        messageThinking.innerHTML += "<br>回复大方向(关键词)已找到(并去重)<br>" + words.filter((it, i, arr) => arr.indexOf(it) === i).map(it => it ? it : "<font color=red>未知词汇</font>").join(" ") + "<br>(未知词汇表示训练数据中未涉及对应词汇)<br>正在尝试合成自然语言"
+      }
+    })
   } catch(err) {
     messageAi.textContent = err.toString()
   }
@@ -40084,7 +40096,7 @@ class Generator {
     }
   }
   // 遍历定位，结果一般固定
-  find(start, end, history = []) {
+  find(start, end, history = [], debug) {
     var words = utils.sort(this.trainedWord.get(start))
       .filter(it => !history.includes(it))
     var results = []
@@ -40106,13 +40118,13 @@ class Generator {
       return this.find(words[0], end, history)
     }
     if(results.length) {
-      return results.reduce((max, it) => it[1] > max[1] ? it: max)[0]
+      return results.reduce((max, it) => (it[1] || 0) > max[1] ? it: max)[0]
     } else return void 0
   }
   make(words) {
     var line = []
     for(let i = 0; i < words.length; i ++)
-      line = line.slice(0, -1).concat(this.find(words[i], words[i+1]))
+      line = line.slice(0, -1).concat(this.find(words[i], words[i+1], [], true))
     return line.join("")
   }
 }
@@ -40138,16 +40150,17 @@ class Finder {
     this.gen.train(this.tran)
     return this
   }
-  ask(question, randWord = false) {
+  ask(question, randWord = false, debugs = {}) {
     if(!this.tkz) throw new Error("缺少参考数据")
     var words = this.tkz.parse(question)
+    debugs.onPrase && (debugs.onPrase(words))
     if(randWord) {
-      words = words.map(it => utils.rand(discrete(remove(this.tran.trainData(it)), this.discrete)))
+      words = words.map(it => utils.rand(discrete(remove(this.tran.trainDataWithQuestion(it, words)), this.discrete)))
     } else {
-      words = words.map(it => utils.sort(remove(this.tran.trainData(it)))[0])
+      words = words.map(it => utils.sort(remove(this.tran.trainDataWithQuestion(it, words)))[0])
     }
-    console.log(words)
-    return this.gen.make(words)
+    debugs.onThink && (debugs.onThink(words))
+    return this.gen.make(words.filter(it => it).filter((e, i, arr) => arr.indexOf(e) === i)) // filter过滤生词
     function remove(obj) {
       var ret = {...obj}
       for(let symbol of ["，", "。", "？", "！", ",", ".", "?", "!"])
@@ -40163,6 +40176,17 @@ class Finder {
     }
   }
 }
+
+/*
+var dict = require ("./data/chinese_dict.json")
+var data = require ("./data/train.json")
+
+var ai = new Finder(dict)
+ai.train(data)
+
+console.log(ai.ask("你和姐姐常联系吗"))
+// console.log(ai.gen.make(["我", "天", "去", "工作", "去"])) //训练数据没有单独的天这个词妈的
+*/
 
 module.exports = Finder
 },{"./generator.js":4,"./transformer.js":7,"./utils.js":8}],6:[function(require,module,exports){
@@ -40217,6 +40241,23 @@ class Transformer {
   constructor(dict) {
     this.tkz = new Tokenizer()
     this.tkz.train(dict)
+  }
+  compareQuestion(arr, where) {
+    // 匹配内容相似度
+    var target = this.data[where].q.map(it => it[0])
+    return arr.filter(it => target.includes(it)).length
+  }
+  trainDataWithQuestion(word, question) {
+    var data = this.trainData(word)
+    var retv = {}
+    for(let key in data) {
+      let entry = data[key]
+      let similar = []
+      for(let index of entry.where)
+        similar.push(entry.width * this.compareQuestion(question, index))
+      retv[key] = similar.reduce((max, it) => it > max ? it : max, entry.width)
+    }
+    return retv
   }
   evaluateSyntax(strorarr) {
     var parsed = this.tkz.parse(typeof strorarr === "string"? strorarr : strorarr.join(""), true)
@@ -40287,14 +40328,18 @@ class Transformer {
   trainData(word, range) {
     // 获取词权重
     // return {word: 配重}
-    if(!this.trained.has(word)) return {[undefined]: 1}
-    var data = this.trained.get(word).where
-      .filter(index => range ? range.includes(index) : true)
+    if(!this.trained.has(word)) return {[undefined]: {width: 0, where: []}}
+    var where = this.trained.get(word).where
+    var data =  where.filter(index => range ? range.includes(index) : true)
       .map(index => this.data[index])
     var enumFirst = {}
     for(let {q, a} of data) {
       // 漏斗式判断对应关系
-      for(let word of a) enumFirst[word[0]] = (enumFirst[word[0]] || 0) + 1
+      for(let word of a) {
+        if(!enumFirst[word[0]])
+          enumFirst[word[0]] = {width: 0, where}
+        enumFirst[word[0]].width += 1
+      }
     }
     return enumFirst
   }
