@@ -1,0 +1,50 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>finder-1.0-alpha</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/water.css@2/out/water.css">
+    <style>
+      .chat-board {
+        background-color: #EEE;
+        border-radius: 5px;
+        padding: 1em;
+        min-height: 400px;
+      }
+      .message-ai {
+        background-color: #EEF;
+        border-radius: 5px;
+        padding: 1em;
+      }
+      .message-ai:before {
+        content: "AI: ";
+        color: lightgreen;
+      }
+      .message-human {
+        background-color: #EFE;
+        border-radius: 5px;
+        padding: 1em;
+      }
+      .message-human:before {
+        content: "AI: ";
+        color: lightblue;
+      }
+    </style>
+  </head>
+  <body>
+    <h2>在线尝试finder-1.0-alpha</h2>
+    <p>Finder 1.0 Alpha 0.00001B 小模型<s>实际上我觉得不能称之为ai模型</s>将在你的设备上运行</p>
+    <hr>
+    <div class="chat-board" id="chats">
+      <div class="message-ai">我是完全由JS编写的0依赖的finder 1.0 alpha模型，你不能问我问题，因为这样我可能会报错或瞎说。</div>
+    </div>
+    <input type="text" placeholder="你有什么打算？(不支持英文)" style="width: 95%" id="input">
+    <button style="width: 100%" id="submit">发送</button>
+    <hr>
+    训练数据条目量 10K (0.01M)<br>
+    本人不懂任何机器学习，自然语言处理知识，99%都是纯自己想出来的，烂勿喷。<br>
+    目前没有做记忆，当前架构做了记忆和没做一样。<br>
+    Powered By LoveKogasa
+  </body>
+</html>
