@@ -40046,7 +40046,171 @@ submit.onclick = () => {
   }
   submit.removeAttribute("disabled")
 }
-},{"..":5,"../data/chinese_dict.json":1,"../data/train.json":2}],4:[function(require,module,exports){
+},{"..":6,"../data/chinese_dict.json":1,"../data/train.json":2}],4:[function(require,module,exports){
+const View = require("./view")
+const utils = require("./utils")
+
+class Generator {
+  view = new View([128, 128]) // y，x
+  words = new Map()
+  trainByMarkov(data, words) { // gen1的trainedWord
+    var self = this
+    var startWord = "我"
+    var records = new Map()
+    this.view.set([0,0], [startWord, 50])
+    for(let y = 0; y < this.view.width[0]; y++) {
+      for(let x = 0; x < this.view.width[1]; x++) {
+        if(y === 0 && x === 0) continue;
+        make(y, x)
+      }
+    }
+    function randWord(around) {
+      var arostr = around.join("-")
+      var words = Array.from(data.keys()).filter(it => !(records.get(it) || []).includes(arostr) && it !== undefined)
+      var word = words[parseInt(Math.random() * words.length)]
+      records.set(word, (records.get(word) || []).concat(word))
+      //console.log("Rand Result " + words.join(" | "))
+      return word
+    }
+    function make(y, x) {
+      var check = [[0, 1], [1, 0], [-1, 0], [0, -1]]
+      var around = []
+      check = check.map(it => {
+        let pos = [y+it[0], x+it[1]]
+        return self.view.checkPos(pos) ?
+          (self.view.get(pos) && self.view.get(pos)[0]) ? pos : void 0
+          : void 0
+      }).filter(it => it).map(it => {
+        let word = self.view.get(it)[0]
+        around.push(word)
+        let result = data.get(word)
+        // console.log(it, self.view.get(it))
+        if(result) {
+          return result
+        } else {
+          return data.get(randWord(around))
+        }
+      })
+      if(!check.length) {
+        let word = randWord(around)
+        self.words.set(word, (self.words.get(word) || []).concat([[y, x]]))
+        return self.view.set([y, x], [word, 50])
+      }
+      var obj = utils.same(check)
+      //if(!obj) console.log(check, obj, around)
+      if(!Object.keys(obj).length) obj = check[0]
+      // 找不到合适的词，一般数据不够会出现
+      var keys = utils.sort(obj)
+      for(let word of keys) {
+        if(!(records.get(word) || []).includes(around.join("-"))) {
+          console.log("ADD Word " + word + " Around [" + around.join("-") + "] With Keys [" + keys.join(",") + "] With Position " + [y, x].join(","))
+          self.view.set([y, x], [word, obj[word]])
+          // TODO 更好的放重复机制
+          self.words.set(word, (self.words.get(word) || []).concat([[y, x]]))
+          records.set(word, (records.get(word) || []).concat(around.join("-")))
+          return;
+        }
+      }
+      let word = randWord(around)
+      // console.log("Rand Word Pos2 " + word)
+      self.words.set(word, (self.words.get(word) || []).concat([[y, x]]))
+      self.view.set([y, x], [word, 50])
+    }
+  }
+  // TODO 由关键词生成句子
+  find(start, endWord) {
+    var posStart = this.words.get(start)
+    var posEnd = this.words.get(endWord)
+    var self = this
+    var distances = []
+    for(let start of posStart) {
+      for(let end of posEnd) {
+        let disY = end[0] - start[0], disX = end[1] - start[1]
+        distances.push({
+          start, end,
+          distance: Math.sqrt((disY) ** 2 + (disX) ** 2), 
+          // 数学还在攻击我(
+          direction: (disX < 0 || disY < 0) ? -1 : 1,
+          disY, disX
+        })
+      }
+    }
+    var {start, end, distance, disX, disY} = distances.reduce(
+      (min, it) => it.direction > 0
+        ? (
+          min.direction < 0 ? it : (
+            it.distance < min.distance
+            ? it
+            : min
+          )
+        ) : (
+          it.distance < min.distance
+          ? it
+          : min
+        )
+    )
+    var step = {}
+    step.size = gcd(disX, disY)
+    step.x = disX / step.size
+    step.y = disY / step.size
+    if(!step.size) return [endWord]
+    var content = [], x = start[1], y = start[0]
+    console.log(x, y, step, start, end)
+    for(let move = 0; move <= step.size; move += step.size) {
+      let to = {y: y + move*step.y, x: x + move*step.x}
+      let walkY = (xfinished) => {
+        let xChanged = false
+        for(y; y < to.y; y++) {
+          let add = this.view.get([y, x])[0]
+          console.log("Y", add)
+          if(add !== endWord && !add) {
+            y -= 1, x += 1
+            if(xfinished) xChanged = true
+          } else {
+            content.push(add)
+          }
+        }
+        if(xfinished && xChanged) {
+          walkX(true)
+          xChanged = false
+        }
+      }
+      walkY()
+      let walkX = () => {
+        let yChanged = false
+        for(x; x < to.x; x++) {
+          let add = this.view.get([y, x])[0]
+          console.log("X", add)
+          if(add !== endWord && !add) {
+            x -= 1, y -= 1
+            yChanged = true
+          } else {
+            content.push( add)
+          }
+        }
+        if(yChanged) {
+          walkY(true)
+          yChanged = false
+        }
+      }
+      walkX()
+    }
+    return content.concat(endWord || [])
+    function gcd(a, b) {
+      if (b === 0) return a;
+      return gcd(b, a % b)
+    }
+  }
+  make(words) {
+    var line = []
+    for(let i = 0; i < words.length; i ++)
+      line = line.slice(0, -1).concat(this.find(words[i], words[i+1], [], true))
+    return line.join("")
+  }
+}
+
+module.exports = Generator
+},{"./utils":9,"./view":10}],5:[function(require,module,exports){
 var utils = require ("./utils.js")
 
 class Generator {
@@ -40130,10 +40294,11 @@ class Generator {
 }
 
 module.exports = Generator
-},{"./utils.js":8}],5:[function(require,module,exports){
+},{"./utils.js":9}],6:[function(require,module,exports){
 var Transformer = require ("./transformer.js")
 var Generator = require ("./generator.js")
 var utils = require ("./utils.js")
+var Gen2 = require ("./gen2.js")
 
 // 开始超级拼装，代码不规范以后再改吧
 class Finder {
@@ -40144,10 +40309,12 @@ class Finder {
     this.tkz = this.tran.tkz
     // 分词器初始化后无法追加更改
     this.gen = new Generator()
+    this.gen2 = new Gen2()
   }
   train(data) {
     this.tran.train(data)
     this.gen.train(this.tran)
+    this.gen2.trainByMarkov(this.gen.trainedWord)
     return this
   }
   ask(question, randWord = false, debugs = {}) {
@@ -40160,7 +40327,7 @@ class Finder {
       words = words.map(it => utils.sort(remove(this.tran.trainDataWithQuestion(it, words)))[0])
     }
     debugs.onThink && (debugs.onThink(words))
-    return this.gen.make(words.filter(it => it).filter((e, i, arr) => arr.indexOf(e) === i)) // filter过滤生词
+    return this.gen2.make(words.filter(it => it)) // filter过滤生词
     function remove(obj) {
       var ret = {...obj}
       for(let symbol of ["，", "。", "？", "！", ",", ".", "?", "!"])
@@ -40181,15 +40348,25 @@ class Finder {
 var dict = require ("./data/chinese_dict.json")
 var data = require ("./data/train.json")
 
+
 var ai = new Finder(dict)
 ai.train(data)
 
-console.log(ai.ask("你和姐姐常联系吗"))
+console.log(ai.ask("你最近在干啥"))
+
+var g2 = new Gen2()
+g2.trainByMarkov(ai.gen.trainedWord)
+console.log(g2.find("我", "吗"))
+console.log(g2.find("去", "工作"))
+console.log(g2.find("你"))
+console.log(g2.make(["我", "爱", "吃", "米"]))
+//console.log(g2.view.view)
 // console.log(ai.gen.make(["我", "天", "去", "工作", "去"])) //训练数据没有单独的天这个词妈的
 */
 
+
 module.exports = Finder
-},{"./generator.js":4,"./transformer.js":7,"./utils.js":8}],6:[function(require,module,exports){
+},{"./gen2.js":4,"./generator.js":5,"./transformer.js":8,"./utils.js":9}],7:[function(require,module,exports){
 class Tokenizer {
   words = new Map()
   chars = new Map()
@@ -40227,7 +40404,7 @@ class Tokenizer {
 }
 
 module.exports = Tokenizer
-},{}],7:[function(require,module,exports){
+},{}],8:[function(require,module,exports){
 const Tokenizer = require("./tokenizer.js")
 
 // 不懂Transformer架构瞎命名一个吧
@@ -40361,7 +40538,7 @@ class Transformer {
 
 
 module.exports = Transformer
-},{"./tokenizer.js":6}],8:[function(require,module,exports){
+},{"./tokenizer.js":7}],9:[function(require,module,exports){
 function rand(words) {
   let keyMap = new Map()
   let rand = ""
@@ -40380,5 +40557,76 @@ function sort(words = {}) {
   return Object.keys(words).map(c => c === "undefined" ? undefined : c).sort((key1, key2) => words[key2] - words[key1])
 }
 
-module.exports = {rand, sort}
+function same(objs) {
+  return objs.reduce((same, it) => {
+    ret = {}
+    for(let word in it) {
+      if(same[word]) {
+        ret[word] = (same[word] + it[word]) / 2
+      }
+    }
+    return ret
+  })
+}
+
+module.exports = {rand, sort, same}
+},{}],10:[function(require,module,exports){
+class View {
+  view = []
+  dim = 0
+  constructor (widthArray) {
+    // [长，宽，高，...]
+    this.view = new Array(widthArray[0])
+    this.dim = widthArray.length
+    this.width = widthArray
+    this.draw(widthArray, this.view, 1)
+  }
+  draw(widthArray, mum, index) {
+    if(widthArray[index]) {
+      for(let i in mum.fill())
+        mum[i] = new Array(widthArray[index])
+      for(let child of mum)
+        this.draw(widthArray, child, index + 1)
+    } else mum.fill()
+    return this
+  }
+  checkPos(position) {
+    if(this.dim !== position.length)
+      return false
+    if(position.filter((it, i) => it >= this.width[i] || it < 0).length)
+      return false
+    return true
+  }
+  has(data, mum = this.view) {
+    var check = typeof data === "function" ? data : (e) => e === data
+    for(let entry of mum) {
+      let has
+      if(Array.isArray(entry)) {
+        has = this.has(data, entry)
+        if(has) return true
+      } else if(check(entry)) return true
+    }
+    return false
+  }
+  get(position) {
+    if(!this.checkPos(position))
+      throw new TypeError("位置错误 " + position.join(","))
+    var pwd = this.view
+    for(let index of position)
+      pwd = pwd[index]
+    return pwd
+  }
+  set(position, data) {
+    if(!this.checkPos(position))
+      throw new TypeError("位置错误 " + position.join(","))
+    var pwd = this.view
+    for(let index of position.slice(0, -1))
+      pwd = pwd[index]
+    pwd[position.slice(-1)[0]] = data
+    return this
+  }
+}
+
+module.exports = View
+
 },{}]},{},[3]);
